@@ -2,7 +2,7 @@
 
 - JIRA 주소: 없음 (취미)
 - 목적: 스타크래프트 유즈맵 메운디 방식의 뽑기 디펜스에 로그라이크, 패시브, 히든 미션을 더한 폰 웹 게임. 목표 100라운드.
-- 현재 상태: 2026-12-29 첫 판 완성(로컬). 인터넷 배포 전. 해 본 느낌과 실제 폰 확인 대기.
+- 현재 상태: 2026-12-29 첫 판 배포 https://yongbard.github.io/capsule-defense/ (공개 레포 yongbard/capsule-defense, main push 시 Actions 가 시험·빌드·배포). 해 본 느낌과 실제 폰 확인 대기.
 
 ## 데이터
 
@@ -18,7 +18,7 @@
 capsule_defense_261229/
 ├── README.md, HISTORY.md
 ├── package.json, tsconfig.json, vite.config.ts   Phaser 4 + Vite + vitest
-├── .github/workflows/pages.yml   배포용 (아직 안 씀)
+├── .github/workflows/pages.yml   main push → 시험·빌드 → GitHub Pages
 ├── docs/2026-12-29-design.md     설계
 ├── results/2026-12-29-balance.md 봇 밸런스 표
 ├── src/
@@ -50,3 +50,4 @@ npm run build                  dist/ 에 배포 파일
 
 - 로컬: C:\Users\USER\Desktop\yongbeom\capsule_defense_261229
 - 서버: 없음
+- 배포: https://yongbard.github.io/capsule-defense/
