@@ -104,7 +104,7 @@ describe('히든 미션', () => {
   it('운의 끝, 구두쇠, 네 모퉁이, 삼형제, 균형', () => {
     let st = newGame(2); only(st, 'lucky'); st.stars = 99; while (buyLuck(st)); expect(st.found).toEqual(['lucky']); expect(luckCost(st)).toBe(10);
     st = newGame(2); only(st, 'miser'); st.gold = 1100; upgrade(st, 'bow'); expect(st.found).toEqual(['miser']);
-    st = newGame(2); only(st, 'corner'); for (const i of [0, 5, 18]) put(st, i, 'm3'); put(st, 9, 'm3'); move(st, 9, 23); expect(st.found).toEqual(['corner']);
+    st = newGame(2); only(st, 'corner'); for (const i of [0, 3, 20]) put(st, i, 'm3'); put(st, 9, 'm3'); move(st, 9, 23); expect(st.found).toEqual(['corner']);
     st = newGame(2); only(st, 'triplet'); put(st, 0, 'b4', 2); put(st, 1, 'b4'); move(st, 1, 0); expect(st.found).toEqual(['triplet']);
     st = newGame(2); only(st, 'balance'); st.up = { bow: 10, cannon: 10, magic: 9 }; st.gold = 500; upgrade(st, 'magic'); expect(st.found).toEqual(['balance']);
   });

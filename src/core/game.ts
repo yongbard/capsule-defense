@@ -1,11 +1,11 @@
 // 판 계산. 화면을 모른다. 상태는 모두 JSON 으로 저장할 수 있는 값이다
 import { BOSSES, MISSIONS, MOBS, PASSIVES, QUESTS, QUEST_TIERS, RELICS, ZONES, type Branch, type MobType, type Trait } from '../data/content';
 import { GRADES, HERO, HIDDEN, KINDS, LEGEND, MYTH, PRIMAL, RELIC, SIZE_MUL, UNITS, unitId, type Kind, type Size, type Skill, type UnitDef } from '../data/units';
-import { COLS, PATH_LEN, pathPos, SLOTS, slotPos } from './path';
+import { COLS, FILL, PATH_LEN, pathPos, SLOTS, slotPos } from './path';
 import { makeRng, pick, rand, type Rng } from './rng';
 
 export const TICK = 0.05, ROUNDS = 100, ROUND_SEC = 15, BOSS_SEC = 45, MOB_CAP = 80, STACK = 3, LUCK_MAX = 8;
-const MOB_SPEED = 85;
+const MOB_SPEED = 110;
 
 export interface Stack { def: string; n: number; cd: number; skill: number; sleep: number }
 export interface Mob {
@@ -203,7 +203,7 @@ export function pull(st: Game): string | null {
   give(st, id);
   if (g >= LEGEND) {
     st.fx.push({ t: 'flash', g });
-    if (has(st, 'mirror') && rand(st.rng) < 0.25) { give(st, id); ev(st, 'info', '깨진 거울: 하나 더!'); }
+    if (has(st, 'mirror') && rand(st.rng) < 0.25) { give(st, id); ev(st, 'info', '깨진 마경: 하나 더!'); }
   }
   if (st.pulls === 77 && st.gold % 10 === 7) mission(st, 'seven');
   if (st.kindRun >= 7) mission(st, 'streak');
@@ -222,7 +222,7 @@ function give(st: Game, id: string) {
 function place(st: Game, id: string): boolean {
   const s = st.field.find(s => s?.def === id && s.n < STACK);
   if (s) { s.n++; return true; }
-  const i = [14, 15, 8, 9, 13, 16, 7, 10, 20, 21, 2, 3, 19, 22, 1, 4, 12, 17, 6, 11, 18, 23, 0, 5].find(i => !st.field[i]);
+  const i = FILL.find(i => !st.field[i]);
   if (i === undefined) return false;
   st.field[i] = { def: id, n: 1, cd: 0, skill: UNITS[id].auto?.cd ?? 0, sleep: 0 };
   return true;
@@ -409,7 +409,7 @@ export function choose(st: Game, id: string): boolean {
     if (id === 'fog') addHint(st);
   } else {
     st.quest = { id, base: questCount(st, id), start: st.time, flag: false, done: false };
-    if (id === 'elite') for (let i = 0; i < 3; i++) spawn(st, 'elite', i * 60, 1).quest = true;
+    if (id === 'elite') for (let i = 0; i < 3; i++) spawn(st, 'elite', i * 75, 1).quest = true;
   }
   if (!st.queue.length && st.mobs.length === 0 && st.spawnLeft === 0 && st.t === 0 && isBoss(st.round)) nextRound(st);
   after(st);
@@ -550,7 +550,7 @@ function hurt(st: Game, m: Mods, mob: Mob, x: number) {
   mob.hp -= x;
   if (mob.traits?.includes('twin') && mob.hp > 0 && mob.hp <= mob.max / 2) {
     mob.traits = []; mob.max /= 2; mob.hp = mob.max / 2;
-    st.mobs.push({ ...mob, id: st.nextId++, s: mob.s + 220, slow: 0, stun: 0, gold: 0, tt: {} });
+    st.mobs.push({ ...mob, id: st.nextId++, s: mob.s + 280, slow: 0, stun: 0, gold: 0, tt: {} });
     ev(st, 'info', '둘로 나뉘었다!');
   }
   if (mob.hp > 0) return;
@@ -559,7 +559,7 @@ function hurt(st: Game, m: Mods, mob: Mob, x: number) {
   inc(st, 'kill');
   st.fx.push({ t: 'die', x: mob.x, y: mob.y, type: mob.type });
   if (mob.type === 'split') for (const o of [0, 14]) spawn(st, 'bit', mob.s + o);
-  if (mob.type === 'treasure') { st.stars++; inc(st, 'coin'); ev(st, 'info', '도망치는 동전을 잡았다! 별조각 1'); if (st.c.coin >= 3) mission(st, 'coin'); }
+  if (mob.type === 'treasure') { st.stars++; inc(st, 'coin'); ev(st, 'info', '황금 고블린을 잡았다! 별조각 1'); if (st.c.coin >= 3) mission(st, 'coin'); }
   if (mob.type === 'elite' && mob.quest) inc(st, 'eliteQ');
 }
 /** 소수 골드는 그 확률로 1을 준다 (골드는 늘 정수) */
@@ -620,8 +620,8 @@ function bossTraits(st: Game, b: Mob) {
     return true;
   };
   if (every('shield', 12)) b.shield = b.max * 0.08;
-  if (every('summon', 8)) for (let i = 0; i < 4; i++) spawn(st, 'grunt', b.s + i * 25);
-  if (every('blink', 6)) b.s += 300;
+  if (every('summon', 8)) for (let i = 0; i < 4; i++) spawn(st, 'grunt', b.s + i * 32);
+  if (every('blink', 6)) b.s += 390;
   if (every('sleep', 10)) for (const u of sample(st, units(st), 3)) u.s.sleep = 5;
   if (b.traits!.includes('shift')) b.size = (Math.floor((1 - b.hp / b.max) * 9.99) % 3) as Size;
 }
@@ -651,7 +651,7 @@ export function step(st: Game): void {
     if (b.tt) bossTraits(st, b);
   }
   // 치료사는 1초마다 둘레를 고친다
-  if (Math.floor(st.time) !== Math.floor(st.time - TICK)) for (const h of st.mobs) if (h.type === 'healer') for (const o of st.mobs) if (o !== h && o.type !== 'boss' && near(h, o, 70)) o.hp = Math.min(o.max, o.hp + o.max * 0.04);
+  if (Math.floor(st.time) !== Math.floor(st.time - TICK)) for (const h of st.mobs) if (h.type === 'healer') for (const o of st.mobs) if (o !== h && o.type !== 'boss' && near(h, o, 90)) o.hp = Math.min(o.max, o.hp + o.max * 0.04);
   // 유닛 공격
   const heatStop = has(st, 'heat') && st.time % 10 > 8;
   for (const { s, d, i } of units(st)) {
@@ -687,8 +687,8 @@ export function step(st: Game): void {
       st.candleUsed = true;
       const keep = st.mobs.filter(b => b.type === 'boss');
       st.mobs = [...keep, ...st.mobs.filter(b => b.type !== 'boss').filter((_, i) => i % 2)];
-      st.fx.push({ t: 'flash', g: LEGEND }); ev(st, 'info', '마지막 촛불이 몹 절반을 태웠다');
-    } else return lose(st, `길 위의 몹이 ${m.cap}마리가 됐다`);
+      st.fx.push({ t: 'flash', g: LEGEND }); ev(st, 'info', '마지막 촛불이 적 절반을 태웠다');
+    } else return lose(st, `길 위의 적이 ${m.cap}마리가 됐다`);
   }
   if (boss) {
     if (!st.mobs.some(b => b.type === 'boss')) {

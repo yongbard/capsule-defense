@@ -2,20 +2,23 @@ import { bossOf, buyHint, buyLegend, buyLock, buyLuck, canHint, canMerge, challe
 import { clearSave, loadGame, loadMeta, record, relicPool, saveGame, saveMeta } from '../core/save';
 import { MISSIONS, MOBS, PASSIVES, QUESTS, QUEST_TIERS, RELICS, ZONES, type Branch } from '../data/content';
 import { ALL_UNITS, GRADES, KIND_NAME, KINDS, LEGEND, MYTH, PRIMAL, SIZE_NAME, UNITS, type Kind } from '../data/units';
-import { unitImg } from './art';
 import { short, startField, type Host } from './field';
 import { sfx, sound } from './sfx';
 
+/** 몸 전체 그림. face 는 얼굴 둘레만 */
+const full = (id: string) => `art/full/${id}.webp`, face = (id: string) => `art/face/${id}.webp`, relicImg = (id: string) => `art/relic/${id}.webp`;
 const $ = (id: string) => document.getElementById(id)!;
 const kv = localStorage;
 const meta = loadMeta(kv);
 sound.mute = meta.mute;
 
 type Sheet = 'star' | 'passive' | 'relic' | 'mission' | 'chal' | null;
-let sheet: Sheet = null, page: 'title' | 'game' | 'end' | 'pause' | 'dex' | 'how' = 'title', back: 'title' | 'pause' = 'title', diff = meta.maxDiff;
+let viewing = '';
+let sheet: Sheet = null, page: 'title' | 'game' | 'end' | 'pause' | 'dex' | 'how' | 'view' = 'title', back: 'title' | 'pause' = 'title', diff = meta.maxDiff;
+let ready = false;
 const host: Host = {
   st: null, speed: 1, paused: true, selected: null, slowmo: 0,
-  select(i) { host.selected = i; }, frame() { frame(); },
+  select(i) { host.selected = i; }, frame() { frame(); }, ready() { ready = true; for (const d of ALL_UNITS) new Image().src = face(d.id); },
 };
 
 // ---- 그리기 도우미: 내용이 바뀐 때만 고치고, 누르고 있는 동안에는 고치지 않는다 (누르던 단추가 사라지지 않게) ----
@@ -55,11 +58,12 @@ function reveal() {
   const name = reveals.shift(); if (!name) return;
   revealing = true;
   const d = ALL_UNITS.find(u => u.name === name)!, g = GRADES[d.g], el = $('reveal');
+  if (d.g >= LEGEND) navigator.vibrate?.(d.g === LEGEND ? 30 : [40, 40, 90]);
   el.className = 'on' + (d.g === PRIMAL ? ' dark' : ''); el.style.setProperty('--c', g.color);
-  el.innerHTML = `<div class="cap"><img src="${unitImg(d)}" alt=""><div class="lid"></div></div><b>${g.name} ${d.name}</b>`;
+  el.innerHTML = `<i class="rays"></i><img src="${full(d.id)}" alt=""><div class="nm"><small>${g.name} · ${KIND_NAME[d.kind]}</small><b>${d.name}</b></div>`;
   sfx(d.g === LEGEND ? 'legend' : d.g === MYTH || d.g === PRIMAL ? 'myth' : 'relic');
   if (d.g === MYTH || d.g === PRIMAL) host.slowmo = 1.6;
-  setTimeout(() => { el.className = ''; revealing = false; reveal(); }, d.g === LEGEND ? 1400 : 2200);
+  setTimeout(() => { el.className = ''; revealing = false; reveal(); }, d.g === LEGEND ? 1500 : 2400);
 }
 
 function events() {
@@ -84,22 +88,22 @@ function frame() {
   if (host.st) events();
   if (n++ % 6 && !dirty) return;
   dirty = false;
-  host.paused = page !== 'game';
+  host.paused = page !== 'game' || !ready;
   if (host.st) drawGame();
   drawModal();
 }
 let dirty = true;
 
 const TIPS: [number, string][] = [
-  [1, '빨간 단추로 뽑으세요. 같은 유닛 3기는 저절로 윗등급이 됩니다.'], [2, '유닛을 끌어 옮길 수 있어요. 눌러 보면 사거리가 보입니다.'],
-  [4, '활은 소형, 대포는 대형에 강합니다. 마법은 고르게 80%.'], [5, '강화는 종류마다 따로. 많이 가진 종류부터 올리세요.'],
-  [6, '별조각으로 행운을 올리면 전설 이상이 더 잘 나옵니다.'], [7, '길 위의 몹이 한도까지 쌓이면 집니다.'], [8, '10라운드는 보스. 45초 안에 잡아야 합니다.'], [13, '영웅 3기가 모이면 도전으로 전설을 노려 보세요.'],
+  [1, '금빛 단추로 뽑으세요. 같은 영웅 셋은 저절로 윗등급이 됩니다.'], [2, '유닛을 끌어 옮길 수 있어요. 눌러 보면 사거리가 보입니다.'],
+  [4, '활은 맨몸, 대포는 철갑에 강합니다. 마법은 고르게 80%.'], [5, '강화는 종류마다 따로. 많이 가진 종류부터 올리세요.'],
+  [6, '별조각으로 행운을 올리면 전설 이상이 더 잘 나옵니다.'], [7, '길 위의 적이 한도까지 쌓이면 집니다.'], [8, '10라운드는 보스. 45초 안에 잡아야 합니다.'], [13, '영웅 3기가 모이면 도전으로 전설을 노려 보세요.'],
 ];
 
 function drawGame() {
   const st = host.st!, m = mods(st), boss = isBoss(st.round), left = Math.max(0, (boss ? m.bossSec : m.roundSec) - st.t);
   set($('hud'), `<div class="round j">${st.round}<small>/${ROUNDS}</small></div>
-    <div class="cell j ${st.mobs.length >= m.cap * 0.75 ? 'bad' : ''}"><small>몹</small>${st.mobs.length}/${m.cap}</div>
+    <div class="cell j ${st.mobs.length >= m.cap * 0.75 ? 'bad' : ''}"><small>적</small>${st.mobs.length}/${m.cap}</div>
     <div class="cell j gold"><small>골드</small>${st.gold}</div><div class="cell j star"><small>별조각</small>${st.stars}</div>`);
   set($('ctl'), `<button class="sq" data-a="speed" aria-label="빠르기 ${host.speed}배">×${host.speed}</button><button class="sq" data-a="pause" aria-label="멈춤">II</button>`);
   const bar = $('bar'); bar.className = boss ? 'boss' : ''; (bar.firstElementChild as HTMLElement).style.width = `${(left / (boss ? m.bossSec : m.roundSec)) * 100}%`;
@@ -113,10 +117,11 @@ function drawGame() {
   if (i !== null) {
     const s = st.field[i]!, d = UNITS[s.def], g = GRADES[d.g];
     const acts = [d.active ? btn('skill', s.skill > 0 ? `${Math.ceil(s.skill)}초` : '기술', s.skill <= 0, 'btn go') : '', d.g < 3 ? btn('merge', '합치기', canMerge(st, i)) : '', btn('sell', `판매<small>+${sellPrice(st, s.def)}</small>`, true, 'btn dark')].join('');
-    set($('info'), `<img src="${unitImg(d)}" alt=""><div class="tx"><b style="color:${g.color}">${d.name}${s.n > 1 ? ` ×${s.n}` : ''}</b> ${g.name} ${KIND_NAME[d.kind]} · 피해 ${short(hitDamage(st, i, m))}<span>${d.desc}</span></div>${acts}`);
-  } else {
-    set($('info'), `<div class="tx"><div class="chips">${st.plan.slice(st.round - 1, st.round + 3).map((t, k) => { const b = t === 'boss' ? bossOf(st.round + k) : null; return `<div class="chip ${b ? 'boss' : ''}">${k ? st.round + k : '지금'}<b>${b ? b.name : MOBS[t].name}</b>${SIZE_NAME[(b ?? MOBS[t]).size]}</div>`; }).join('')}</div></div>`);
+    set($('info'), `<img src="${face(d.id)}" style="border-color:${g.color}" alt=""><div class="tx"><b style="color:${g.color}">${d.name}${s.n > 1 ? ` ×${s.n}` : ''}</b> ${g.name} ${KIND_NAME[d.kind]} · 피해 ${short(hitDamage(st, i, m))}<span>${d.desc}</span></div>${acts}`);
   }
+  const info = $('info'); info.hidden = i === null; info.className = i !== null && i >= 12 ? 'up' : '';
+  $('next').hidden = i !== null && i >= 12;
+  set($('next'), st.plan.slice(st.round, st.round + 3).map((t, k) => { const b = t === 'boss' ? bossOf(st.round + 1 + k) : null; return `<span class="${b ? 'boss' : ''}">${k ? '' : '다음 '}${(b ?? MOBS[t]).name}<small>${SIZE_NAME[(b ?? MOBS[t]).size]}</small></span>`; }).join(''));
   // 강화
   set($('ups'), KINDS.map(k => { const c = upCost(st, k); return btn('up:' + k, `<span>${KIND_NAME[k]} <small>${st.up[k]}단계</small></span><span class="c">${c}</span>`, st.gold >= c, ''); }).join(''));
   // 뽑기
@@ -149,7 +154,7 @@ function drawSheet(s: NonNullable<Sheet>): string {
   }
   if (s === 'passive') return head(`패시브 · 남은 점수 ${st.points}`) + `<div class="steps">${(Object.keys(PASSIVES) as Branch[]).map(b => { const p = PASSIVES[b], v = st.pass[b]; return `<div>${btn('learn:' + b, `${p.name} ${v}`, st.points > 0 && v < 10)}<ol>${p.steps.map((t, i) => `<li class="${i < v ? 'on' : i === v ? 'next' : ''}">${t}</li>`).join('')}</ol></div>`; }).join('')}</div>`;
   if (s === 'relic') return head(`유물 ${st.relics.length}`) + (st.zone ? `<div class="row"><div class="tx"><b>지금 구역: ${ZONES[st.zone].name}</b>${ZONES[st.zone].bad} / ${ZONES[st.zone].good}</div></div>` : '') +
-    (st.relics.map(r => `<div class="row"><div class="tx"><b>${RELICS[r].name}</b>${RELICS[r].desc}</div></div>`).join('') || '<p>10라운드마다 보스를 잡으면 하나씩 고릅니다.</p>');
+    (st.relics.map(r => `<div class="row"><img src="${relicImg(r)}" alt=""><div class="tx"><b>${RELICS[r].name}</b>${RELICS[r].desc}</div></div>`).join('') || '<p>10라운드마다 보스를 잡으면 하나씩 고릅니다.</p>');
   return head(`히든 미션 ${st.found.length} / ${st.missions.length}`) + '<div>판마다 24개 중 12개가 숨어 있습니다. 찾으면 도감에 남습니다.</div>' + st.missions.map(id => {
     const q = MISSIONS[id], got = st.found.includes(id), known = got || meta.missions.includes(id);
     return `<div class="row ${got ? 'got' : ''}"><div class="tx"><b>${known ? q.name : '???'}${got ? ' · 달성' : ''}</b>${known ? q.cond : st.hints.includes(id) ? `“${q.hint}”` : '아직 아무도 모른다'}</div></div>`;
@@ -162,35 +167,38 @@ function drawModal() {
   let h = '';
   if (page === 'title') {
     const saved = loadGame(kv);
-    h = `<div class="card title"><h1>한밤의<br>뽑기 가게</h1><div class="toys">${['b3', 'c4', 'm7', 'c6', 'm3'].map(id => `<img src="${unitImg(UNITS[id])}" alt="">`).join('')}</div>
-      <p>장난감을 뽑아 100라운드를 버티세요</p><div class="menu">${saved ? btn('resume', `이어 하기 · ${saved.round}라운드`, true, 'btn go') : ''}
+    h = `<div class="card title"><h1>백 번째 밤</h1><p>영웅을 뽑아 백 번의 밤을 버티세요</p><div class="menu">${saved ? btn('resume', `이어 하기 · ${saved.round}라운드`, true, 'btn go') : ''}
       ${btn('new', '새 판', true, 'btn red')}<div class="diff">${btn('diff:-1', '◀', diff > 1, 'sq')}난이도 ${diff}${btn('diff:1', '▶', diff < meta.maxDiff, 'sq')}</div>${btn('dex', '도감')}${btn('how', '하는 법')}</div>
       ${meta.played ? `<p style="margin-top:12px">최고 ${meta.best}라운드 · ${meta.wins}번 지켜 냄</p>` : ''}</div>`;
   } else if (page === 'dex') {
     h = `<div class="full"><div class="hd"><h2>도감</h2><button class="x" data-a="back" aria-label="닫기">✕</button></div>
-      <h3>장난감 ${meta.units.length} / ${ALL_UNITS.length}</h3><div class="dex">${ALL_UNITS.map(d => { const ok = meta.units.includes(d.id); return `<div class="${ok ? '' : 'no'}"><img src="${unitImg(d)}" alt="">${ok ? d.name : '???'}<br>${GRADES[d.g].name}</div>`; }).join('')}</div>
+      <h3>영웅 ${meta.units.length} / ${ALL_UNITS.length}</h3><div class="dex">${ALL_UNITS.map(d => { const ok = meta.units.includes(d.id); return `<div class="${ok ? '' : 'no'}" ${ok ? `role="button" tabindex="0" data-a="view:${d.id}"` : ''}><img src="${face(d.id)}" style="border-color:${GRADES[d.g].color}" alt="" loading="lazy">${ok ? d.name : '???'}<br>${GRADES[d.g].name}</div>`; }).join('')}</div>
       <h3>히든 미션 ${meta.missions.length} / ${Object.keys(MISSIONS).length}</h3>${Object.entries(MISSIONS).map(([id, q]) => `<div class="row"><div class="tx">${meta.missions.includes(id) ? `<b>${q.name}</b>${q.cond}` : '<b>???</b>'}</div></div>`).join('')}
       <h3>유물 ${meta.relics.length} / ${Object.keys(RELICS).length}</h3><div>히든 미션을 2개 찾을 때마다 새 유물이 하나 열립니다. 지금 ${relicPool(meta).length}개가 나옵니다.</div>${Object.entries(RELICS).map(([id, r]) => `<div class="row"><div class="tx">${meta.relics.includes(id) ? `<b>${r.name}</b>${r.desc}` : `<b>${relicPool(meta).includes(id) ? '아직 안 가져 봄' : '잠김'}</b>`}</div></div>`).join('')}</div>`;
+  } else if (page === 'view') {
+    const d = UNITS[viewing], g = GRADES[d.g];
+    h = `<div class="view" style="--c:${g.color}" data-a="unview" role="button" tabindex="0" aria-label="도감으로"><img src="${full(d.id)}" alt=""><div><small>${g.name} · ${KIND_NAME[d.kind]}</small><b>${d.name}</b><p>${d.desc}</p></div></div>`;
   } else if (page === 'how') {
     h = `<div class="full"><div class="hd"><h2>하는 법</h2><button class="x" data-a="back" aria-label="닫기">✕</button></div>
-      <h3>지는 조건</h3>길 위의 몹이 80마리가 되거나, 10라운드마다 나오는 보스를 45초 안에 못 잡으면 집니다.
+      <h3>지는 조건</h3>길 위의 적이 80마리가 되거나, 10라운드마다 나오는 보스를 45초 안에 못 잡으면 집니다.
       <h3>유닛</h3>같은 유닛 3기는 윗등급 하나로 합쳐집니다. 영웅까지만 합쳐지고, 전설부터는 뽑기·도전·미션으로 얻습니다.
-      <h3>크기 상성</h3>활은 소형 100 · 중형 75 · 대형 50%, 대포는 그 반대, 마법은 모두 80%.
+      <h3>갑옷 상성</h3>활은 맨몸 100 · 가죽 75 · 철갑 50%, 대포는 그 반대, 마법은 모두 80%.
       <h3>골드와 별조각</h3>골드는 뽑기와 강화에, 별조각은 행운·종류 고정·전설 고르기·힌트에 씁니다. 별조각은 보스, 퀘스트, 히든 미션에서 나옵니다.
       <h3>보스 뒤</h3>유물, 다음 구역, 퀘스트를 고릅니다. 5라운드마다 패시브 1점을 얻습니다.</div>`;
   } else if (page === 'pause') {
     h = `<div class="card"><h1>잠시 멈춤</h1><p>${st!.round}라운드</p><div class="menu">${btn('play', '계속하기', true, 'btn go')}${btn('auto', `자동 합치기 ${st!.auto ? '켜짐' : '꺼짐'}`)}${btn('mute', `소리 ${sound.mute ? '꺼짐' : '켜짐'}`)}${btn('dex', '도감')}${btn('how', '하는 법')}${btn('quit', '저장하고 나가기', true, 'btn dark')}</div></div>`;
   } else if (page === 'end') {
     const s = st!, won = s.phase === 'won';
-    h = `<div class="card"><h1>${won ? '가게를 지켜 냈다!' : '가게 문을 닫았다'}</h1><p>${won ? `난이도 ${s.diff}, 100라운드 완주` : s.lostBy}</p>
+    h = `<div class="card"><h1>${won ? '백 번째 밤이 지나갔다' : '성문이 무너졌다'}</h1><p>${won ? `난이도 ${s.diff}, 100라운드를 버텨 냈다` : s.lostBy}</p>
       <div class="stat"><div><b>${s.round}</b>라운드</div><div><b>${s.pulls}</b>뽑기</div><div><b>${s.found.length}</b>히든 미션</div><div><b>${s.c.chalOk ?? 0}/${(s.c.chalOk ?? 0) + (s.c.chalFail ?? 0)}</b>도전 성공</div><div><b>${s.c.kill ?? 0}</b>처치</div><div><b>${Math.floor(s.time / 60)}분</b>버틴 시간</div></div>
       <div class="menu">${btn('new', '다시 하기', true, 'btn red')}${btn('title', '처음으로')}</div></div>`;
   } else if (c && st) {
-    if (c.type === 'relic') h = `<div class="card"><h1>유물 하나를 고르세요</h1><p>판이 끝날 때까지 남습니다</p><div class="pick">${c.opts.map(o => btn('pick:' + o, `<b>${RELICS[o].name}</b>${RELICS[o].desc}`, true, '')).join('')}</div><div class="menu">${btn('reroll', `다시 뽑기 · 별조각 ${rerollCost(st)} (${st.stars}개 있음)`, st.stars >= rerollCost(st), 'btn dark')}</div></div>`;
-    else if (c.type === 'zone') h = `<div class="card"><h1>다음은 어디로?</h1><p>${st.round + 1}~${st.round + 10}라운드 · 보스 ${bossOf(st.round + 10).name}: ${bossOf(st.round + 10).desc}</p><div class="pick">${c.opts.map(o => btn('pick:' + o, `<b>${ZONES[o].name}</b><span class="bad">${ZONES[o].bad}</span><br><span class="good">${ZONES[o].good}</span>`, true, '')).join('')}</div></div>`;
+    if (c.type === 'relic') h = `<div class="card"><h1>유물 하나를 고르세요</h1><p>판이 끝날 때까지 남습니다</p><div class="pick">${c.opts.map(o => btn('pick:' + o, `<img src="${relicImg(o)}" alt=""><span><b>${RELICS[o].name}</b>${RELICS[o].desc}</span>`, true, 'rel')).join('')}</div><div class="menu">${btn('reroll', `다시 뽑기 · 별조각 ${rerollCost(st)} (${st.stars}개 있음)`, st.stars >= rerollCost(st), 'btn dark')}</div></div>`;
+    else if (c.type === 'zone') h = `<div class="card"><h1>다음은 어디로?</h1><div class="foe"><img src="art/mob/boss${st.round / 10}.webp" alt=""><p>${st.round + 1}~${st.round + 10}라운드<br><b>${bossOf(st.round + 10).name}</b><br>${bossOf(st.round + 10).desc}</p></div><div class="pick">${c.opts.map(o => btn('pick:' + o, `<img src="art/bg/${o}_s.webp" alt=""><span><b>${ZONES[o].name}</b><span class="bad">${ZONES[o].bad}</span><br><span class="good">${ZONES[o].good}</span></span>`, true, 'zone')).join('')}</div></div>`;
     else h = `<div class="card"><h1>퀘스트를 고르세요</h1><p>다음 보스 뒤까지, 실패해도 벌은 없습니다</p><div class="pick">${c.opts.map(o => { const t = QUEST_TIERS[QUESTS[o].tier]; return btn('pick:' + o, `<b>${QUESTS[o].name}</b>${t.name} · 별조각 ${t.stars + Math.min(3, st.pass.explore)}, 골드 ${t.gold}`, true, ''); }).join('')}</div></div>`;
   }
   if (el.hidden !== !h) el.hidden = !h;
+  el.className = page === 'title' || page === 'end' ? 'art' : '';
   set(el, h);
 }
 
@@ -207,6 +215,8 @@ document.addEventListener('click', e => {
     case 'diff': diff = Math.max(1, Math.min(meta.maxDiff, diff + Number(x))); return;
     case 'dex': case 'how': back = page === 'pause' ? 'pause' : 'title'; page = a; return;
     case 'back': page = back; return;
+    case 'view': viewing = x; page = 'view'; return;
+    case 'unview': page = 'dex'; return;
     case 'title': page = 'title'; host.st = null; return;
     case 'mute': sound.mute = meta.mute = !sound.mute; saveMeta(meta, kv); return;
   }
@@ -244,4 +254,6 @@ addEventListener('keydown', e => {
 });
 
 startField('field', host);
+// 그림을 받는 동안에도 첫 화면은 바로 보인다
+(function early() { if (!ready) { frame(); requestAnimationFrame(early); } })();
 if (import.meta.env.DEV) (window as unknown as { host: Host }).host = host;
